@@ -8,4 +8,4 @@ This split is required across harnesses as well as models: a Codex subscription 
 
 - The monolithic `/build-task` is decomposed; the Architect grilling step that used to live inside it becomes `/plan`.
 - Each Role command must be able to fully reconstruct its inputs from files (no reliance on prior in-session context).
-- Worker quality gates (typecheck/Maestro) still run in `/build`; failing twice triggers **Escalation** back to the Architect Engine.
+- Worker quality gates still run in `/build`; mobile UI and device flows use Argent (`argent e2e`). Do not use Maestro. A gate failing twice triggers **Escalation** back to the Architect Engine.

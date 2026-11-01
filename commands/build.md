@@ -37,11 +37,13 @@ Check the diff against the stack rule skills listed under **Skills for this run*
 ## 3. Quality gates — mandatory
 Run and paste real output for the repo's gates (detect from `package.json`/Makefile):
 - typecheck (e.g. `npm run typecheck`)
-- the repo's test command (e.g. `maestro test`, `npm test`)
+- the repo's test command (e.g. `npm test`); for mobile UI and device flows, run the required Argent gate below
 
 Both must pass.
 
 **Drive the real app** when a repo verification skill (`verify-<app>`) is listed under **Skills for this run**: follow its Launch and Doctor steps, drive the feature this task changed the way a user would, capture the evidence it prescribes, and run its Cleanup. Paste where the evidence landed. If the feature map has no entry for what you built, add one (`features/<feature>.md`, same four sections as its siblings) so the next run can drive it. Tests passing without this proof is not done when a verification skill exists.
+
+For mobile app UI and device flows, Argent (`argent e2e`) is the required automation tool. Do not use Maestro. Include the repository's Argent flow in the mobile verification gates and capture its evidence as required by the repo's verification skill.
 
 ## 4. Escalation rule
 When a gate fails, first work it with the `diagnosing-bugs` skill: reproduce, minimise, hypothesise, then fix. Guessing at fixes is not an attempt. If you cannot make it pass within **two** diagnosed attempts, **STOP**. Do not thrash. Write a short blocker note into the spec file (what failed, what you tried), leave the status `building` (do **not** advance it to `review`), and report:
