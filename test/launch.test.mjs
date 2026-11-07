@@ -144,3 +144,26 @@ test('watch: a finished launch row shows the current board status when the board
   assert.match(screen, /Server\s+TASK-008\s+planned\s+—\s+1h05m ago\s+earlier human_needed \(launch L9\); now planned on the board/);
   assert.match(screen, /Server\s+TASK-001\s+passed\s+.*passed review/);
 });
+
+test('watch: narrow terminals wrap full repo names and PR links without exceeding the width', () => {
+  const repo = 'IncaCook-Server-with-a-long-worktree-name';
+  const url = 'https://github.com/example/long-repository-name/pull/123';
+  const screen = render({
+    now: new Date('2026-10-14T16:00:00Z'), accounts: [], launches: [], columns: 80,
+    active: [{ repo, repoRoot: '/s', task: 'TASK-001', operation: 'builder', profile: 'anthropic-lite', startedAt: '2026-10-14T15:55:00Z', last: `PR opened: ${url}` }],
+  });
+  const lines = screen.split('\n');
+  const table = lines.slice(lines.findIndex((line) => line.startsWith('REPO')) + 1);
+  const repoCell = table.slice(0, 4).map((line) => line.slice(0, 12).trim()).join('');
+  const lastCell = table.map((line) => line.slice(60)).join('').replace(/\s+/g, '');
+  assert.equal(repoCell, repo);
+  assert.ok(lastCell.includes(url));
+  assert.ok(lines.every((line) => line.length <= 80));
+
+  const narrow = render({
+    now: new Date('2026-10-14T16:00:00Z'), accounts: [], launches: [], columns: 50,
+    active: [{ repo, repoRoot: '/s', task: 'TASK-001', operation: 'builder', profile: 'anthropic-lite', startedAt: '2026-10-14T15:55:00Z', last: `PR opened: ${url}` }],
+  });
+  assert.ok(narrow.split('\n').every((line) => line.length <= 50));
+  assert.ok(narrow.split('\n').map((line) => line.slice(43)).join('').replace(/\s+/g, '').includes(url));
+});

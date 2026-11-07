@@ -148,6 +148,18 @@ test('PR listing finds an open task PR without gh search and fails closed on que
   assert.equal(suggestions([{ root, name: 'App' }], { prs: () => null }).steps.some((step) => step.kind === 'pr'), false);
 });
 
+test('PR listing keeps the newest non-open PR for a task', () => {
+  const root = repo(PASSED);
+  const run = fakeGh({ 'gh pr list': [
+    { headRefName: 'task/TASK-002', headRefOid: 'new-sha', state: 'MERGED', url: 'https://github.com/o/app/pull/12', number: 12, createdAt: '2026-11-02T10:00:00Z', latestReviews: [], statusCheckRollup: [] },
+    { headRefName: 'task/TASK-002', headRefOid: 'old-sha', state: 'CLOSED', url: 'https://github.com/o/app/pull/7', number: 7, createdAt: '2026-10-01T10:00:00Z', latestReviews: [], statusCheckRollup: [] },
+  ] });
+  const pr = pullRequests(root, { run, ttlMs: 0 }).get('TASK-002');
+  assert.equal(pr.state, 'MERGED');
+  assert.equal(pr.number, 12);
+  assert.equal(pr.headSha, 'new-sha');
+});
+
 test('pr-review: the most severe verdict wins, the comment is marked, blockers send the task back', async () => {
   assert.equal(reviewVerdict('## Findings\nnone\n\nverdict: approve'), 'approve');
   assert.equal(reviewVerdict('**Verdict:** request changes'), 'request_changes');
