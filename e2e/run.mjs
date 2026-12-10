@@ -25,6 +25,9 @@
 //   prreview  `pr-review TASK-005 --panel` (no GitHub: the branch against its base): real models, one marked comment
 //   stop    a launched task is stopped mid-build: agent gone, handoff kept, no fallback
 //   project project over the sandbox: session keeps its conversation, read-only guard holds, decide works
+//   antigravity  agy on both quota pools (fan), then a fake agy out of Gemini quota mid-task (TASK-009):
+//           only the Gemini account pauses, until the reset `agy usage` gives; the Claude pool finishes it.
+//           Own config and ledger; skipped when agy is not installed
 
 import { execFileSync, spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -102,7 +105,8 @@ ${task('TASK-004', 'Add square', 'Create `src/square.js` exporting `square(a)` r
 ${task('TASK-005', 'Add cube', 'Create `src/cube.js` exporting `cube(a)` returning a * a * a.', 'src/cube.js')}
 ${task('TASK-006', 'Add negate', 'Create `src/negate.js` exporting `negate(a)` returning -a.', 'src/negate.js')}
 ${task('TASK-007', 'Add max', 'Add `max(a, b)` returning the larger of the two to `src/math.js`.', 'src/math.js')}
-${task('TASK-008', 'Add safe divide', 'Create `src/safe-divide.js` exporting `divide(a, b)`.', 'src/safe-divide.js')}`);
+${task('TASK-008', 'Add safe divide', 'Create `src/safe-divide.js` exporting `divide(a, b)`.', 'src/safe-divide.js')}
+${task('TASK-009', 'Add min', 'Add `min(a, b)` returning the smaller of the two to `src/math.js`.', 'src/math.js')}`);
   const verify = path.join(REPO, '.claude', 'skills', 'verify-sandbox');
   mkdirSync(verify, { recursive: true });
   writeFileSync(path.join(verify, 'SKILL.md'), `---
@@ -445,6 +449,56 @@ const scenarios = {
       ['a read-only session starts no work', records('TASK-404').length === before && !listActive(REPO).length, guarded.out.trim().slice(0, 90)],
       ['the launcher refuses it in a read-only session', /refused in a read-only session/.test(rr(['next'], { extraEnv: { ROLE_ROUTER_READONLY: '1' } }).out)],
       ['decide records the decision on its own line', decided.code === 0 && /DECISION: Prefer named exports\n  - reason \(context only/.test(log)],
+    ];
+  },
+  antigravity() {
+    if (spawnSync('agy', ['--version']).status !== 0) return [['skipped: agy is not installed', true]];
+    const realAgy = execFileSync('bash', ['-lc', 'command -v agy'], { encoding: 'utf8' }).trim();
+    // Own config and ledger: one account per Antigravity quota pool, cheapest models.
+    const agyConfig = path.join(SBX, 'config-antigravity.json');
+    const agyState = path.join(SBX, 'state-antigravity');
+    const config = proposeConfig([
+      { id: 'antigravity-gemini', agent: 'antigravity', topModel: 'gemini-4-carbon-medium', liteModel: 'gemini-4-carbon-low' },
+      { id: 'antigravity-claude', agent: 'antigravity', topModel: 'claude-sonnet-5-5-medium', liteModel: 'claude-sonnet-5-5-low' },
+    ], { executionOrder: ['antigravity-gemini', 'antigravity-claude'] });
+    config.defaults.transientRetries = 1;
+    writeFileSync(agyConfig, JSON.stringify(config, null, 2) + '\n');
+    const own = { ROLE_ROUTER_CONFIG: agyConfig, ROLE_ROUTER_STATE_DIR: agyState };
+
+    const fan = rr(['fan', '--timeout=6', '--profiles=antigravity-gemini-lite,antigravity-claude-lite', 'In one sentence: what does it mean for an operation to be idempotent?'], { extraEnv: own, timeoutMin: 15 });
+    const index = /index: (.*fan\.json)/.exec(fan.out)?.[1];
+    const lanes = index ? JSON.parse(readFileSync(index, 'utf8')).lanes : [];
+    const answered = lanes.filter((l) => l.status === 'ok' && readFileSync(l.answer, 'utf8').trim().length > 20);
+
+    // A fake agy whose Gemini pool is used up; Claude/GPT models go to the real agy.
+    const reset = new Date(Date.now() + 2 * 3600_000).toISOString().replace(/\.\d{3}Z$/, 'Z');
+    const shim = path.join(SBX, 'shim-antigravity');
+    mkdirSync(shim, { recursive: true });
+    writeFileSync(path.join(shim, 'agy'), `#!/usr/bin/env bash
+case "$1" in
+  --version) echo "1.5.27"; exit 0 ;;
+  usage) printf 'Gemini Models\\tWeekly Limit Remaining\\t40%%\\t2099-01-01T00:00:00Z\\nGemini Models\\tFive Hour Limit Remaining\\t0%%\\t${reset}\\nClaude and GPT models\\tFive Hour Limit Remaining\\t50%%\\t2099-01-01T00:00:00Z\\n'; exit 0 ;;
+esac
+for a in "$@"; do case "$a" in claude-*|gpt-*) exec "${realAgy}" "$@" ;; esac; done
+echo '{"event":"init","conversation_id":"shim-conv","init":{"model":"gemini-4-carbon-low"}}'
+echo '{"event":"step_update","step_update":{"conversation_id":"shim-conv","step_index":1,"state":"DONE","step_type":"agent_response","text_delta":"Reading the task spec; starting on the implementation."}}'
+echo '{"event":"result","result":{"conversation_id":"shim-conv","status":"ERROR","response":"","error":"RESOURCE_EXHAUSTED: You have exhausted your quota for Gemini models.","num_turns":0}}'
+exit 1
+`);
+    chmodSync(path.join(shim, 'agy'), 0o755);
+    git('checkout', '-q', 'main');
+    const r = rr(['run', 'builder', 'TASK-009', '--headless'], { extraEnv: { ...own, PATH: `${shim}:${process.env.PATH}` }, timeoutMin: 25 });
+    const recs = records('TASK-009');
+    let ledger = {};
+    try { ledger = JSON.parse(readFileSync(path.join(agyState, 'accounts.json'), 'utf8')); } catch { /* empty */ }
+    const dir = path.join(REPO, '.role-router', 'runs', 'TASK-009');
+    const handoff = ['handoff.done.md', 'handoff.md'].map((f) => path.join(dir, f)).find(existsSync);
+    return [
+      ['fan: both Antigravity pools answered', lanes.length === 2 && answered.length === 2, lanes.map((l) => `${l.profile}:${l.status}${l.message ? ` (${l.message})` : ''}`).join(', ')],
+      ['the Gemini run is a usage limit', recs[0]?.account === 'antigravity-gemini' && recs[0]?.result.kind === 'usage_limit', `${recs[0]?.profile}:${recs[0]?.result.kind}`],
+      ['only the Gemini account paused, until its pool reset from agy usage', ledger['antigravity-gemini']?.pausedUntil === new Date(reset).toISOString() && !ledger['antigravity-claude'], JSON.stringify(ledger)],
+      ["handoff carries the stopped agent's last words", Boolean(handoff) && /Last words of the previous agent[\s\S]*starting on the implementation/.test(readFileSync(handoff, 'utf8'))],
+      ['the Claude-pool profile finished the build', recs.at(-1)?.account === 'antigravity-claude' && recs.at(-1)?.result.kind === 'ok', `${recs.at(-1)?.profile}:${recs.at(-1)?.result.kind}, exit ${r.code}, ${r.secs}s`],
     ];
   },
 };
