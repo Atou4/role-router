@@ -33,3 +33,12 @@ test('dangling references and unknown agents are rejected with a clear message',
   assert.throws(() => loadConfig(write({ version: 2, accounts: { a: { agent: 'codex' } }, profiles: {}, roles: { builder: { chain: ['x'] } } })), /unknown profile "x"/);
   assert.throws(() => loadConfig('/nonexistent/config.json'), /missing/);
 });
+
+test('an Antigravity account holds one quota pool; Gemini and Claude/GPT profiles need separate accounts', () => {
+  const base = { version: 2, roles: { builder: { chain: ['g'], onTierDrop: 'auto' } } };
+  const ok = loadConfig(write({ ...base, accounts: { ag: { agent: 'antigravity' }, ac: { agent: 'antigravity' } },
+    profiles: { g: { account: 'ag', model: 'gemini-4-carbon-medium', tier: 'lite' }, gt: { account: 'ag', model: 'gemini-4-neon-high', tier: 'top' }, c: { account: 'ac', model: 'claude-opus-5-5-high', tier: 'top' } } }));
+  assert.equal(ok.accounts.ag.agent, 'antigravity');
+  assert.throws(() => loadConfig(write({ ...base, accounts: { ag: { agent: 'antigravity' } },
+    profiles: { g: { account: 'ag', model: 'gemini-4-carbon-medium', tier: 'lite' }, c: { account: 'ag', model: 'claude-opus-5-5-high', tier: 'top' } } })), /mixes Antigravity quota pools/);
+});

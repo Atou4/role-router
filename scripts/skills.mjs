@@ -18,7 +18,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const catalog = JSON.parse(readFileSync(path.join(ROOT, 'catalog', 'skills.json'), 'utf8'));
 const entries = Object.entries(catalog.groups).flatMap(([group, g]) => g.skills.map((s) => ({ ...s, group })));
 const HOME = os.homedir();
-const AGENTS = ['claude', 'codex', 'opencode'];
+const AGENTS = ['claude', 'codex', 'opencode', 'antigravity'];
 const CODEX_FALLBACK_BUDGET = 8000; // Codex: the skills list gets ≤2% of the model's context window, 8,000 chars when the window is unknown
 
 const red = (s) => `\x1b[31m${s}\x1b[0m`;
@@ -101,7 +101,7 @@ function doctor() {
   console.log('\nSkill-list budget');
   for (const a of AGENTS) {
     const chars = [...views[a].values()].reduce((n, f) => n + frontmatter(f).desc.length, 0);
-    const msg = `${a.padEnd(9)} ${String(views[a].size).padStart(3)} skills, ${chars} description chars`;
+    const msg = `${a.padEnd(11)} ${String(views[a].size).padStart(3)} skills, ${chars} description chars`;
     console.log(`  ${a === 'codex' && chars > CODEX_FALLBACK_BUDGET ? yel(`${msg}  (over Codex's ${CODEX_FALLBACK_BUDGET}-char fallback; fine on large-context models, trimmed on small ones)`) : dim(msg)}`);
   }
   const legacy = path.join(HOME, '.codex', 'skills');

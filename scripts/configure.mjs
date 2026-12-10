@@ -12,7 +12,7 @@ import { copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { configPath, loadConfig } from '../lib/config.mjs';
-import { detectAgents, opencodeModels, proposeConfig } from '../lib/setup.mjs';
+import { antigravityModels, detectAgents, opencodeModels, proposeConfig } from '../lib/setup.mjs';
 
 const bold = (s) => `\x1b[1m${s}\x1b[0m`;
 const dim = (s) => `\x1b[2m${s}\x1b[0m`;
@@ -20,6 +20,9 @@ const PRINT = process.argv.includes('--print');
 const SUGGEST = {
   codex: { top: 'gpt-6-sol', lite: 'gpt-6-luna' },
   claude: { top: 'opus', lite: 'sonnet' },
+  // Antigravity has two quota pools, so it becomes up to two accounts (see lib/agents/antigravity.mjs).
+  gemini: { top: 'gemini-4-neon-high', lite: 'gemini-4-carbon-medium' },
+  agyClaude: { top: 'claude-opus-5-5-high', lite: 'claude-sonnet-5-5-medium' },
 };
 
 const detected = detectAgents();
@@ -30,7 +33,8 @@ console.log(dim('Model ids are passed to each agent untouched; use the exact ids
 const mark = (b) => (b ? '✓' : '✗');
 console.log(`  Codex CLI     installed ${mark(detected.codex.installed)}  signed in ${mark(detected.codex.signedIn)}`);
 console.log(`  Claude Code   installed ${mark(detected.claude.installed)}  signed in ${mark(detected.claude.signedIn)}`);
-console.log(`  OpenCode      installed ${mark(detected.opencode.installed)}  providers: ${detected.opencode.providers.join(', ') || 'none found'}\n`);
+console.log(`  OpenCode      installed ${mark(detected.opencode.installed)}  providers: ${detected.opencode.providers.join(', ') || 'none found'}`);
+console.log(`  Antigravity   installed ${mark(detected.antigravity.installed)}  signed in ${mark(detected.antigravity.signedIn)}\n`);
 
 const rl = PRINT ? null : createInterface({ input: process.stdin, output: process.stdout });
 const ask = async (q, def = '') => {
@@ -51,6 +55,22 @@ try {
     accounts.push({ id: 'anthropic', agent: 'claude',
       topModel: await ask('  Claude planning model', SUGGEST.claude.top),
       liteModel: await ask('  Claude execution model', SUGGEST.claude.lite) });
+  }
+  if (detected.antigravity.installed && await yes('Use your Google Antigravity plan through agy?', detected.antigravity.signedIn)) {
+    const models = antigravityModels();
+    const pick = (id) => (!models.length || models.includes(id) ? id : '');
+    if (models.length && !PRINT) console.log(dim(`  models: ${models.join(', ')}`));
+    console.log(dim('  Antigravity meters Gemini and Claude/GPT models separately: each pool becomes its own account.'));
+    if (await yes('  Use its Gemini models?', true)) {
+      accounts.push({ id: 'antigravity-gemini', agent: 'antigravity',
+        topModel: await ask('  Gemini planning model', pick(SUGGEST.gemini.top)),
+        liteModel: await ask('  Gemini execution model', pick(SUGGEST.gemini.lite)) });
+    }
+    if (await yes('  Use its Claude/GPT models too (separate quota)?', false)) {
+      accounts.push({ id: 'antigravity-claude', agent: 'antigravity',
+        topModel: await ask('  Claude/GPT planning model', pick(SUGGEST.agyClaude.top)),
+        liteModel: await ask('  Claude/GPT execution model', pick(SUGGEST.agyClaude.lite)) });
+    }
   }
   if (detected.opencode.installed) {
     const providers = PRINT ? detected.opencode.providers.slice(0, 1) : [];

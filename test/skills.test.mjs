@@ -77,3 +77,11 @@ test('consulted skills are handed as read-only references, outside the cap, even
   assert.match(block, /Reference material \(read-only\)[\s\S]*runner-prompt\.md/);
   assert.ok(!resolveSkills({ role: 'architect', agent: 'claude', repoRoot: repo, manifest: m, home }).references.length, 'claude cannot see it in this world');
 });
+
+test("antigravity reads its own ~/.gemini skills first, then the shared and Claude folders", () => {
+  const { repo, home } = world({ claudeSkills: ['grilling', 'why'] });
+  mkdirSync(path.join(home, '.gemini', 'skills', 'grilling'), { recursive: true });
+  writeFileSync(path.join(home, '.gemini', 'skills', 'grilling', 'SKILL.md'), 'x');
+  const r = resolveSkills({ role: 'architect', agent: 'antigravity', repoRoot: repo, manifest, home });
+  assert.deepEqual(r.skills.map((s) => [s.name, path.relative(home, s.path)]), [['grilling', '.gemini/skills/grilling/SKILL.md'], ['why', '.claude/skills/why/SKILL.md']]);
+});

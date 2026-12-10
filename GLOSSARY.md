@@ -1,6 +1,6 @@
 # Role Router
 
-A personal orchestrator that dispatches software-engineering work across paid coding agents (Codex, Claude Code, OpenCode) **by the role the work needs**. Planning runs on top-tier models; execution runs on lighter ones.
+A personal orchestrator that dispatches software-engineering work across paid coding agents (Codex, Claude Code, OpenCode, Antigravity) **by the role the work needs**. Planning runs on top-tier models; execution runs on lighter ones.
 
 ## Language
 
@@ -57,7 +57,7 @@ The concrete model currently assigned to a Role. Engines change; Roles do not. I
 _Avoid_: Model (acceptable loosely, but Engine names the role-bound slot)
 
 **Account**:
-A paid plan or API credential behind one agent (a ChatGPT plan for Codex, a Claude plan for Claude Code, a provider key for OpenCode). **Usage Limits** are tracked per Account, so every Profile on it pauses together.
+A paid plan or API credential behind one agent (a ChatGPT plan for Codex, a Claude plan for Claude Code, a provider key for OpenCode, one quota pool of a Google Antigravity plan for `agy`). **Usage Limits** are tracked per Account, so every Profile on it pauses together.
 _Avoid_: Provider (OpenCode's term), subscription (not all Accounts are subscriptions)
 
 **Profile**:
@@ -77,7 +77,7 @@ An Account's plan window or quota being exhausted, detected from a headless run'
 _Avoid_: Error, outage
 
 **Adapter**:
-The launcher for an authenticated agent harness: `codex`, `opencode`, or vanilla `claude`. Adapters own process invocation; they never translate or copy subscription credentials.
+The launcher for an authenticated agent harness: `codex`, `opencode`, `agy` (Antigravity), or vanilla `claude`. Adapters own process invocation; they never translate or copy subscription credentials.
 _Avoid_: Provider
 
 **Provider**:

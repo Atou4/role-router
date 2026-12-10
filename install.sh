@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Role Router installer — interactive setup
-# Detects Codex / Claude Code / OpenCode, asks which paid accounts and models to use,
+# Detects Codex / Claude Code / OpenCode / Antigravity, asks which paid accounts and models to use,
 # writes ~/.role-router/config.json (v2), then puts a
 # `role-router` launcher on PATH that runs straight from this checkout.
 
@@ -20,7 +20,7 @@ echo
 
 # ── 1. Authentication boundary ─────────────────────────────────────────────
 warn "⚠  IMPORTANT — read before continuing:"
-warn "   Codex and Claude Code launch with their own paid-plan sign-ins."
+warn "   Codex, Claude Code and Antigravity launch with their own paid-plan sign-ins."
 warn "   API-backed roles launch through OpenCode and use provider API keys."
 warn "   Review ~/.role-router/config.json before running unattended work."
 echo
@@ -31,7 +31,7 @@ echo
 # ── 2. Dependencies ─────────────────────────────────────────────────────────
 command -v node >/dev/null || { echo "node is required. Install Node.js first."; exit 1; }
 
-for agent in codex claude; do
+for agent in codex claude agy; do
   if command -v "$agent" >/dev/null; then
     ok "$agent found ($("$agent" --version 2>/dev/null || echo present))."
   else

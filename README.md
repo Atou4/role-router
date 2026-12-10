@@ -2,13 +2,14 @@
 
 # Role Router
 
-**A personal orchestrator for your paid coding agents: Codex, Claude Code and OpenCode.**
+**A personal orchestrator for your paid coding agents: Codex, Claude Code, OpenCode and Antigravity.**
 
 Plan on top-tier models, build on lighter ones, fall through to another account when one hits its usage limit, and review on a different vendor than the one that built it. Works in any repo; your sign-ins never leave their own CLIs.
 
 [![Codex](https://img.shields.io/badge/agent-Codex-111)](https://developers.openai.com/codex/)
 [![Claude Code](https://img.shields.io/badge/agent-Claude%20Code-d97757)](https://claude.com/claude-code)
 [![OpenCode](https://img.shields.io/badge/agent-OpenCode-111)](https://opencode.ai/)
+[![Antigravity](https://img.shields.io/badge/agent-Antigravity-4285F4)](https://antigravity.google/)
 [![Node](https://img.shields.io/badge/node-%E2%89%A518-339933?logo=node.js&logoColor=white)](https://nodejs.org)
 [![Status](https://img.shields.io/badge/status-active-success)](#)
 
@@ -74,11 +75,13 @@ A **profile** is an account plus a model plus a tier, e.g. *ChatGPT plan via Cod
 | Need | Why | Get it |
 |---|---|---|
 | **Node.js** ≥ 18 | runs Role Router | <https://nodejs.org> |
-| At least one agent, signed in | the work runs there | **Codex**: `npm i -g @openai/codex` then `codex login` · **Claude Code**: <https://claude.com/claude-code> · **OpenCode**: `npm i -g opencode-ai` then `opencode auth login` |
+| At least one agent, signed in | the work runs there | **Codex**: `npm i -g @openai/codex` then `codex login` · **Claude Code**: <https://claude.com/claude-code> · **OpenCode**: `npm i -g opencode-ai` then `opencode auth login` · **Antigravity**: install the `agy` CLI, then run `agy` once and sign in with Google |
 | **git** | branches, worktrees, evidence | preinstalled on most systems |
 | **`gh`** *(optional)* | the `/next` prompt reconciles merged PRs | <https://cli.github.com> |
 
-Any paid plan works: ChatGPT Plus/Pro for Codex, Claude Pro/Max for Claude Code, and any provider OpenCode supports (Z.AI, OpenRouter, OpenCode Go, ...).
+Any paid plan works: ChatGPT Plus/Pro for Codex, Claude Pro/Max for Claude Code, any provider OpenCode supports (Z.AI, OpenRouter, OpenCode Go, ...), and a Google Antigravity plan through `agy`.
+
+> **Antigravity has two quota pools.** One Antigravity sign-in meters Gemini models and Claude/GPT models separately (`agy usage`). Role Router pauses per account, so the wizard makes one account per pool (`antigravity-gemini`, `antigravity-claude`), and a config that mixes both pools on one account is rejected. On a usage limit, the pause lasts until the reset `agy usage` reports for that pool.
 
 ## Quickstart
 
@@ -89,7 +92,7 @@ git clone https://github.com/Atou4/role-router.git && cd role-router
 
 The wizard (`role-router configure`, re-runnable any time):
 
-1. detects which of Codex, Claude Code and OpenCode are installed and signed in, and which OpenCode providers have credentials;
+1. detects which of Codex, Claude Code, OpenCode and Antigravity are installed and signed in, and which OpenCode providers have credentials;
 2. asks which accounts to use, with a planning model and an execution model for each (ids are passed to the agent untouched; blank means the agent's default);
 3. asks your preferred execution order;
 4. shows the resulting chains and writes `~/.role-router/config.json` (an existing config is backed up first).
@@ -101,7 +104,7 @@ role-router pstack           # let pstack skills (architect, arena, interrogate,
 role-router skills doctor    # check the skills each role uses are installed for every agent
 ```
 
-> **Authentication guardrail:** Codex and Claude Code run with their own sign-ins; OpenCode uses its provider credentials or the env var you name. Role Router never reads, copies or proxies a token. ([ADR-0005](docs/adr/0005-engine-adapters-separate-harnesses-from-providers.md))
+> **Authentication guardrail:** Codex, Claude Code and Antigravity run with their own sign-ins; OpenCode uses its provider credentials or the env var you name. Role Router never reads, copies or proxies a token. ([ADR-0005](docs/adr/0005-engine-adapters-separate-harnesses-from-providers.md))
 
 ## Ship your first feature
 
@@ -316,7 +319,7 @@ role-router limits clear anthropic
 **Continuity.** Files and git carry the state, not the agent's session:
 
 - `handoff.md` is written when a run ends on a limit or a crash: acceptance criteria split into verified and still open, `git` commands to re-read the live state, and an instruction to run the gates before new work.
-- When the *same* profile returns after its account resets, it resumes its own session (`claude --resume`, `codex exec resume`, `opencode --session`); if that fails it starts fresh from the handoff.
+- When the *same* profile returns after its account resets, it resumes its own session (`claude --resume`, `codex exec resume`, `opencode --session`, `agy --conversation`); if that fails it starts fresh from the handoff.
 - Every headless run leaves `.role-router/runs/<task>/NNN-<profile>.json` (+ `.jsonl` events): agent, result, tokens or cost when reported, and **evidence** the orchestrator observed itself (commit, uncommitted files, diff stat).
 
 Design: [ADR-0006](docs/adr/0006-account-aware-fallback-chains.md), [dispatch.md](docs/design/dispatch.md).
@@ -429,7 +432,7 @@ All top-tier planning profiles are limited. Planning quality is the point of the
 <details>
 <summary><strong><code>/build</code> says the model is unauthorized / 401</strong></summary>
 
-For an OpenCode profile, check the env var named in the account's `keyEnv`, or run `opencode auth login`. For Codex run `codex login`; for Claude Code, `claude auth login`.
+For an OpenCode profile, check the env var named in the account's `keyEnv`, or run `opencode auth login`. For Codex run `codex login`; for Claude Code, `claude auth login`; for Antigravity, run `agy` and sign in (`agy usage` should list your quota).
 </details>
 
 <details>
