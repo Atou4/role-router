@@ -117,3 +117,81 @@ test('codex launch: the main checkout board is writable and network is on, in ex
     assert.match(joined, /sandbox_workspace_write\.network_access=true/);
   }
 });
+
+// Antigravity (agy 1.5): fixtures are a real stream-json run and a real invalid-model error.
+test('antigravity: real successful run is ok, with the joined final text, turns, tokens and conversation id', async () => {
+  const { antigravity } = await import('../lib/agents/antigravity.mjs');
+  const r = classify(antigravity, fixture('antigravity/ok.jsonl'));
+  assert.equal(r.kind, 'ok');
+  assert.match(r.summary, /^I have created the implementation plan/);
+  assert.equal(r.turns, 1);
+  assert.equal(r.tokens, 22920 + 302);
+  assert.equal(r.sessionId, '306499ed-d102-4b9a-84a5-64ec2f79d22d');
+  assert.match(r.tail, /implementation plan in \[implementation_plan\.md\]\(file:\/\/\/Users\/me\//);
+});
+
+test('antigravity: a bad model id is a crash (a config problem), not a limit', async () => {
+  const { antigravity } = await import('../lib/agents/antigravity.mjs');
+  const r = classify(antigravity, fixture('antigravity/invalid-model.jsonl'), 1);
+  assert.equal(r.kind, 'crashed');
+  assert.match(r.message, /invalid model selection/);
+});
+
+test('antigravity: a quota error pauses until the pool of the model that ran resets, from agy usage', async () => {
+  const { antigravity } = await import('../lib/agents/antigravity.mjs');
+  const now = () => new Date('2026-12-10T12:00:00Z');
+  const usage = () => [
+    { pool: 'Gemini Models', window: 'Five Hour Limit Remaining', remaining: 40, resetAt: new Date('2026-12-10T13:00:00Z') },
+    { pool: 'Claude and GPT models', window: 'Weekly Limit Remaining', remaining: 30, resetAt: new Date('2026-12-17T07:52:15Z') },
+    { pool: 'Claude and GPT models', window: 'Five Hour Limit Remaining', remaining: 0, resetAt: new Date('2026-12-10T12:52:15Z') },
+  ];
+  const run = (model, error) => {
+    const c = antigravity.classifier(now, { usage });
+    c.onLine(JSON.stringify({ event: 'init', conversation_id: 'c1', init: { model } }));
+    c.onLine(JSON.stringify({ event: 'result', result: { conversation_id: 'c1', status: 'ERROR', response: '', error } }));
+    return c.finish(1);
+  };
+  const claudePool = run('claude-opus-5-5-high', 'RESOURCE_EXHAUSTED: You have exhausted your quota for this model.');
+  assert.equal(claudePool.kind, 'usage_limit');
+  assert.equal(claudePool.resetAt.toISOString(), '2026-12-10T12:52:15.000Z');
+  assert.equal(claudePool.sessionId, 'c1');
+  // A reset time in the message wins over the usage table.
+  assert.equal(run('gemini-4-carbon-low', 'Quota exceeded. Try again in 2 hours').resetAt.toISOString(), '2026-12-10T14:00:00.000Z');
+  assert.equal(run('gemini-4-carbon-low', 'unauthenticated: not signed in').kind, 'unavailable');
+  assert.equal(run('gemini-4-carbon-low', '429 Too Many Requests').kind, 'rate_limited');
+});
+
+test('antigravity: agy usage parsing and pool mapping', async () => {
+  const { parseUsage, poolOf, poolResetAt } = await import('../lib/agents/antigravity.mjs');
+  const rows = parseUsage('Gemini Models\tWeekly Limit Remaining\t90%\t2026-12-16T18:26:06Z\nGemini Models\tFive Hour Limit Remaining\t0%\t2026-12-10T13:30:12Z\nnoise line\n');
+  assert.equal(rows.length, 2);
+  assert.equal(rows[1].remaining, 0);
+  assert.equal(poolOf('gemini-4-neon-high'), 'Gemini Models');
+  assert.equal(poolOf('gemini-pro-orchestrator'), 'Gemini Models');
+  assert.equal(poolOf('claude-sonnet-5-5-medium'), 'Claude and GPT models');
+  assert.equal(poolResetAt(rows, 'gemini-4-neon-low').toISOString(), '2026-12-10T13:30:12.000Z');
+  assert.equal(poolResetAt(rows, 'claude-opus-5-5-high'), null);
+});
+
+test('antigravity launch: headless streams JSON, skips prompts, and can write the main checkout board; resume uses --conversation', async () => {
+  const { antigravity } = await import('../lib/agents/antigravity.mjs');
+  const h = antigravity.launch({ model: 'gemini-4-carbon-low' }, {}, 'do it', { mode: 'headless', cwd: '/r/.worktrees/T1', repoRoot: '/r', addDirs: ['/other'] });
+  assert.equal(h.command, 'agy');
+  assert.deepEqual(h.args.slice(0, 4), ['-p', 'do it', '--output-format', 'stream-json']);
+  for (const want of ['--dangerously-skip-permissions', '/r/.worktrees/T1', '/r/.role-router', '/other', 'gemini-4-carbon-low']) assert.ok(h.args.includes(want), want);
+  const r = antigravity.launch({}, {}, 'go on', { mode: 'headless', cwd: '/r', repoRoot: '/r', resume: 'c1' });
+  assert.deepEqual(r.args.slice(r.args.indexOf('--conversation'), r.args.indexOf('--conversation') + 2), ['--conversation', 'c1']);
+  assert.ok(!r.args.includes('--model'), 'no model = the plan default');
+  const i = antigravity.launch({ model: 'm' }, {}, 'hi', { mode: 'interactive', cwd: '/r' });
+  assert.deepEqual(i.args.slice(-2), ['-i', 'hi']);
+  assert.ok(!i.args.includes('--dangerously-skip-permissions'));
+});
+
+test('antigravity preflight: signed in when agy usage reports quota', async () => {
+  const { antigravity } = await import('../lib/agents/antigravity.mjs');
+  const ok = antigravity.preflight({}, {}, { installed: () => null, runner: () => ({ status: 0, stdout: 'Gemini Models\tWeekly Limit Remaining\t90%\t2026-12-16T18:26:06Z\n' }) });
+  assert.equal(ok, null);
+  const out = antigravity.preflight({}, {}, { installed: () => null, runner: () => ({ status: 1, stdout: '' }) });
+  assert.match(out, /not signed in/);
+  assert.match(antigravity.preflight({}, {}, { installed: () => 'agy is not installed or not executable' }), /not installed/);
+});
