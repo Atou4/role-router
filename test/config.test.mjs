@@ -42,3 +42,8 @@ test('an Antigravity account holds one quota pool; Gemini and Claude/GPT profile
   assert.throws(() => loadConfig(write({ ...base, accounts: { ag: { agent: 'antigravity' } },
     profiles: { g: { account: 'ag', model: 'gemini-4-carbon-medium', tier: 'lite' }, c: { account: 'ag', model: 'claude-opus-5-5-high', tier: 'top' } } })), /mixes Antigravity quota pools/);
 });
+
+test('an Antigravity profile must name its model: agy\'s default draws from the Gemini pool on any account', () => {
+  assert.throws(() => loadConfig(write({ version: 2, accounts: { ac: { agent: 'antigravity' } },
+    profiles: { c: { account: 'ac', tier: 'top' } }, roles: { architect: { chain: ['c'], onTierDrop: 'ask' } } })), /uses Antigravity but has no model id/);
+});
