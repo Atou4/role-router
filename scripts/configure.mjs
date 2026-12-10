@@ -58,18 +58,19 @@ try {
   }
   if (detected.antigravity.installed && await yes('Use your Google Antigravity plan through agy?', detected.antigravity.signedIn)) {
     const models = antigravityModels();
-    const pick = (id) => (!models.length || models.includes(id) ? id : '');
+    // Every Antigravity profile names its model (see lib/agents/antigravity.mjs): fall back to the pool's first listed model.
+    const pick = (id, prefix) => (!models.length || models.includes(id) ? id : models.find((m) => prefix.test(m)) ?? id);
     if (models.length && !PRINT) console.log(dim(`  models: ${models.join(', ')}`));
     console.log(dim('  Antigravity meters Gemini and Claude/GPT models separately: each pool becomes its own account.'));
     if (await yes('  Use its Gemini models?', true)) {
       accounts.push({ id: 'antigravity-gemini', agent: 'antigravity',
-        topModel: await ask('  Gemini planning model', pick(SUGGEST.gemini.top)),
-        liteModel: await ask('  Gemini execution model', pick(SUGGEST.gemini.lite)) });
+        topModel: await ask('  Gemini planning model', pick(SUGGEST.gemini.top, /^gemini-4/)),
+        liteModel: await ask('  Gemini execution model', pick(SUGGEST.gemini.lite, /^gemini-4/)) });
     }
     if (await yes('  Use its Claude/GPT models too (separate quota)?', false)) {
       accounts.push({ id: 'antigravity-claude', agent: 'antigravity',
-        topModel: await ask('  Claude/GPT planning model', pick(SUGGEST.agyClaude.top)),
-        liteModel: await ask('  Claude/GPT execution model', pick(SUGGEST.agyClaude.lite)) });
+        topModel: await ask('  Claude/GPT planning model', pick(SUGGEST.agyClaude.top, /^claude-opus/)),
+        liteModel: await ask('  Claude/GPT execution model', pick(SUGGEST.agyClaude.lite, /^claude-sonnet/)) });
     }
   }
   if (detected.opencode.installed) {

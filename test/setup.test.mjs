@@ -29,6 +29,7 @@ test('blank model means agent default for codex/claude, but OpenCode must name o
   assert.equal(c.profiles['openai-top'].model, undefined);
   assert.throws(() => proposeConfig([{ id: 'x', agent: 'opencode', provider: 'x', liteModel: '' }]), /needs a provider\/model id/);
   assert.throws(() => proposeConfig([]), /at least one account/);
+  assert.throws(() => proposeConfig([{ id: 'antigravity-claude', agent: 'antigravity', topModel: '' }]), /Antigravity needs a model id/);
 });
 
 test('detection reads exit codes and model listings, never credentials', () => {

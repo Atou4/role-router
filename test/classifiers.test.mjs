@@ -195,3 +195,28 @@ test('antigravity preflight: signed in when agy usage reports quota', async () =
   assert.match(out, /not signed in/);
   assert.match(antigravity.preflight({}, {}, { installed: () => 'agy is not installed or not executable' }), /not installed/);
 });
+
+// Review of PR #10: no guessed pool, no week-long pause from a stale reading, honest exit messages.
+test('antigravity: an unknown model has no pool, and a pool with no used-up window gives no reset (cooldown applies)', async () => {
+  const { antigravity, poolOf, poolResetAt } = await import('../lib/agents/antigravity.mjs');
+  assert.equal(poolOf(undefined), null);
+  assert.equal(poolOf('Orchestrator (Neon)'), 'Gemini Models');
+  const rows = [{ pool: 'Gemini Models', window: 'Weekly Limit Remaining', remaining: 5, resetAt: new Date('2026-12-16T18:26:06Z') }];
+  assert.equal(poolResetAt(rows, 'gemini-4-neon-high'), null);
+  assert.equal(poolResetAt(rows, undefined), null);
+  const c = antigravity.classifier(() => new Date('2026-12-10T12:00:00Z'), { usage: () => rows });
+  c.onLine(JSON.stringify({ event: 'init', conversation_id: 'c2', init: { model: 'gemini-4-neon-high' } }));
+  c.onLine(JSON.stringify({ event: 'result', result: { status: 'ERROR', error: 'quota exhausted' } }));
+  const r = c.finish(1);
+  assert.equal(r.kind, 'usage_limit');
+  assert.equal(r.resetAt, undefined);
+});
+
+test('antigravity: a SUCCESS result with a non-zero exit says so', async () => {
+  const { antigravity } = await import('../lib/agents/antigravity.mjs');
+  const c = antigravity.classifier();
+  c.onLine(JSON.stringify({ event: 'result', result: { status: 'SUCCESS', response: 'done' } }));
+  const r = c.finish(2);
+  assert.equal(r.kind, 'crashed');
+  assert.equal(r.message, 'agy reported success but exited 2');
+});
