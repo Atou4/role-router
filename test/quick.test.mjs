@@ -85,3 +85,14 @@ test('quick --help prints usage and creates no task; an unknown flag is refused'
   assert.throws(() => execFileSync('node', [script, 'quick', '--bogus'], { cwd: root, stdio: 'pipe' }), /unknown option|status 1/);
   assert.equal(existsSync(path.join(root, '.role-router', 'tasks')), false);
 });
+
+test('baseFor returns the branch of the directory the user ran from, not the main checkout', async () => {
+  const { baseFor } = await import('../lib/worktree.mjs');
+  const root = repo({ plan: false });
+  execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'init'], { cwd: root });
+  const wt = path.join(os.tmpdir(), `rr-wt-${Date.now()}`);
+  execFileSync('git', ['worktree', 'add', '-q', '-b', 'staging', wt], { cwd: root });
+  assert.equal(baseFor(wt), 'staging');
+  assert.equal(baseFor(root), 'main');
+  assert.equal(baseFor(os.tmpdir()), 'HEAD');
+});
