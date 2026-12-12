@@ -2,7 +2,7 @@ import './helpers/isolate.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { acceptance, createQuickTask, loadBoard, setStatus } from '../lib/board.mjs';
@@ -64,4 +64,24 @@ test('empty descriptions and unknown kinds are rejected', () => {
   const root = repo();
   assert.throws(() => createQuickTask(root, 'fix', '  '), /describe the bug/);
   assert.throws(() => createQuickTask(root, 'nope', 'x'), /unknown quick task kind/);
+});
+
+test('a deleted task that left its state behind does not hand its status to the next task', () => {
+  const root = repo({ plan: false });
+  const a = createQuickTask(root, 'quick', 'first');
+  setStatus(root, a.id, 'human_needed');
+  rmSync(path.join(root, '.role-router', 'tasks', `${a.id}.md`));
+  const b = createQuickTask(root, 'quick', 'second');
+  assert.notEqual(b.id, a.id);
+  assert.equal(b.status, 'planned');
+});
+
+test('quick --help prints usage and creates no task; an unknown flag is refused', () => {
+  const root = repo({ plan: false });
+  const script = path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'scripts', 'quick.mjs');
+  const out = execFileSync('node', [script, 'quick', '--help'], { cwd: root, encoding: 'utf8' });
+  assert.match(out, /Usage: role-router quick/);
+  assert.equal(existsSync(path.join(root, '.role-router', 'tasks')), false);
+  assert.throws(() => execFileSync('node', [script, 'quick', '--bogus'], { cwd: root, stdio: 'pipe' }), /unknown option|status 1/);
+  assert.equal(existsSync(path.join(root, '.role-router', 'tasks')), false);
 });
